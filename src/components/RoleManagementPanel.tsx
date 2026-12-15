@@ -902,6 +902,24 @@ export const RoleManagementPanel: React.FC = () => {
               </div>
             </div>
 
+            {isGoogleHostedStarterProject && provisionMode === 'create' && (
+              <div className="mb-4 p-3.5 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 text-xs text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="leading-relaxed">
+                  <strong>Catatan Proyek Firebase Bawaan:</strong> Pembuatan akun Email &amp; Kata Sandi hanya aktif jika aplikasi memakai proyek Firebase sekolah sendiri dengan provider Email/Password aktif. Untuk langsung menambahkan Staf HUMAS saat ini, gunakan mode <strong>Undang Email Google</strong>.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProvisionMode('email');
+                    setFeedback(null);
+                  }}
+                  className="shrink-0 px-3 py-1.5 rounded-lg bg-[#0284C7] text-white font-semibold hover:bg-[#0369A1] cursor-pointer"
+                >
+                  Pakai Undang Email Google
+                </button>
+              </div>
+            )}
+
             <form
               onSubmit={handleAssignSubmit}
               className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"

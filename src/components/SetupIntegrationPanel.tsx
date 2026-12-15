@@ -246,16 +246,16 @@ VITE_FIREBASE_DATABASE_ID="(default)"`;
           </div>
           <ol className="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed list-decimal list-inside">
             <li>
-              Buka <strong>Firebase Console</strong> → <strong>Authentication</strong> → tab <strong>Sign-in method</strong>.
+              Jika aplikasi masih memakai proyek Firebase bawaan AI Studio (<code className="font-mono">gen-lang-client-*</code>), hanya login <strong>Google Sekolah</strong> yang aktif. Hubungkan proyek Firebase milik sekolah Anda melalui variabel <code className="font-mono">VITE_FIREBASE_*</code> agar memiliki kendali penuh di Firebase Console.
+            </li>
+            <li>
+              Buka <strong>Firebase Console</strong> proyek sekolah Anda → <strong>Authentication</strong> → tab <strong>Sign-in method</strong>.
             </li>
             <li>
               Klik <strong>Add new provider</strong> dan aktifkan <strong>Email/Password</strong> (selain Google Sign-In yang sudah aktif).
             </li>
             <li>
-              Staf HUMAS dapat mendaftar di modal login dan memverifikasi emailnya, atau langsung login dengan akun Google sekolah.
-            </li>
-            <li>
-              Buka tab <strong>Pengaturan Role</strong> di Panel Admin ini untuk menetapkan email staf atau menyetujui permintaan akses mereka menjadi role <code className="font-mono">humas</code> atau <code className="font-mono">admin</code>.
+              Staf HUMAS dapat langsung login dengan Google Sekolah atau Email &amp; Kata Sandi, lalu atur role mereka di tab <strong>Pengaturan Role</strong>.
             </li>
           </ol>
         </div>
