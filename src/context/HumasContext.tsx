@@ -275,6 +275,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [myRoleRequest, setMyRoleRequest] = useState<RoleRequest | null>(null);
   const [firestoreConnected, setFirestoreConnected] = useState(true);
   const bootstrapInFlightRef = useRef<Record<string, Promise<boolean>>>({});
+  const resolveInFlightRef = useRef<Record<string, Promise<boolean>>>({});
 
   // Session lock state
   const [idleTimeoutMinutes, setIdleTimeoutMinutesState] = useState<number>(() => {
@@ -330,7 +331,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     []
   );
 
-  const resolveUserRole = useCallback(async (firebaseUser: User | null): Promise<boolean> => {
+  const resolveUserRoleInternal = useCallback(async (firebaseUser: User | null): Promise<boolean> => {
     if (!firebaseUser) {
       setStaffRole(null);
       setActiveCustomRole(null);
@@ -497,6 +498,22 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, []);
 
+  const resolveUserRole = useCallback(
+    async (firebaseUser: User | null): Promise<boolean> => {
+      if (!firebaseUser) {
+        return resolveUserRoleInternal(null);
+      }
+      const uid = firebaseUser.uid;
+      if (!resolveInFlightRef.current[uid]) {
+        resolveInFlightRef.current[uid] = resolveUserRoleInternal(firebaseUser).finally(() => {
+          delete resolveInFlightRef.current[uid];
+        });
+      }
+      return resolveInFlightRef.current[uid];
+    },
+    [resolveUserRoleInternal]
+  );
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       setUser(firebaseUser);
@@ -511,7 +528,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!authReady || !user) return;
     const unsubRole = onSnapshot(
       doc(db, 'admins', user.uid),
-      (snap) => {
+      async (snap) => {
         const normalizedEmail = (
           user.email ||
           user.providerData?.find((p) => Boolean(p?.email))?.email ||
@@ -531,11 +548,31 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             setStaffRole(null);
             setActiveCustomRole(null);
             setIsAccountDisabled(true);
-          } else {
-            setStaffRole((data.role || 'humas').trim());
-            setIsAccountDisabled(false);
+            return;
           }
-        } else {
+          const nextRole = (data.role || 'humas').trim();
+          if (nextRole !== 'admin' && nextRole !== 'humas') {
+            try {
+              const customSnap = await getDoc(doc(db, 'roles', nextRole));
+              if (customSnap.exists()) {
+                const customData = customSnap.data() as Omit<CustomRole, 'id'>;
+                if (customData.isActive === false) {
+                  setStaffRole(null);
+                  setActiveCustomRole(null);
+                  setIsAccountDisabled(true);
+                  return;
+                }
+                setActiveCustomRole({ id: customSnap.id, ...customData });
+              }
+            } catch {
+              // Ignore custom role pre-fetch error; dedicated watcher will retry
+            }
+          } else {
+            setActiveCustomRole(null);
+          }
+          setStaffRole(nextRole);
+          setIsAccountDisabled(false);
+        } else if (!resolveInFlightRef.current[user.uid] && !bootstrapInFlightRef.current[user.uid]) {
           setStaffRole(null);
           setActiveCustomRole(null);
           setIsAccountDisabled(false);

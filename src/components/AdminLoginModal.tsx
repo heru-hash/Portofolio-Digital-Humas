@@ -88,7 +88,6 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
   // Live check whether current hostname is in Firebase Auth authorizedDomains
   const [domainAllowed, setDomainAllowed] = useState<boolean | null>(null);
   const [suggestedPreviewUrl, setSuggestedPreviewUrl] = useState<string>(OFFICIAL_APP_URL);
-  const [showEmailForm, setShowEmailForm] = useState<boolean>(!isGoogleHostedStarterProject);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -616,20 +615,18 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                   <span>{loggingOut ? 'Sedang Keluar...' : 'Keluar Akun'}</span>
                 </button>
 
-                {!isAuthorizedStaff && (
-                  <button
-                    type="button"
-                    disabled={loggingOut || loading}
-                    onClick={async () => {
-                      await handleLogout();
-                      await handleGoogleLogin();
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#0F172A] dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-60"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#0284C7]" />
-                    <span>Ganti Akun Google</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  disabled={loggingOut || loading}
+                  onClick={async () => {
+                    await handleLogout();
+                    await handleGoogleLogin();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#0F172A] dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-60"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#0284C7]" />
+                  <span>Ganti Akun Google</span>
+                </button>
               </div>
 
               {isAuthorizedStaff && (
@@ -723,128 +720,114 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                   </div>
                 </div>
 
-                {isGoogleHostedStarterProject && !showEmailForm ? (
+                  <div className="relative flex items-center py-0.5">
+                    <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+                    <span className="shrink mx-3 text-xs text-slate-400">
+                      atau masuk dengan Email &amp; Sandi
+                    </span>
+                    <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+                  </div>
+
+                  <form onSubmit={handleEmailSubmit} className="space-y-4">
+                    <div>
+                      <label
+                        htmlFor="admin-email"
+                        className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                      >
+                        Alamat Email Admin / Staf HUMAS
+                      </label>
+                      <input
+                        id="admin-email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="contoh: humas@sekolah.sch.id"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-[#0F172A] dark:text-white focus:outline-none focus:border-[#0284C7]"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label
+                          htmlFor="admin-password"
+                          className="text-xs font-semibold text-slate-700 dark:text-slate-300"
+                        >
+                          Kata Sandi
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => switchMode('reset')}
+                          className="text-xs font-medium text-[#0284C7] dark:text-sky-400 hover:underline cursor-pointer"
+                        >
+                          Lupa kata sandi?
+                        </button>
+                      </div>
+                      <div className="relative">
+                        <input
+                          id="admin-password"
+                          type={showPassword ? 'text' : 'password'}
+                          required
+                          autoComplete="current-password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Masukkan kata sandi dari Admin"
+                          className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-[#0F172A] dark:text-white focus:outline-none focus:border-[#0284C7]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                        >
+                          {showPassword ? (
+                            <EyeOff className="w-4 h-4" />
+                          ) : (
+                            <Eye className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={rememberEmail}
+                        onChange={(e) => setRememberEmail(e.target.checked)}
+                        className="rounded border-slate-300 text-[#0284C7] focus:ring-[#0284C7]"
+                      />
+                      <span>Ingat alamat email saya di perangkat ini</span>
+                    </label>
+
+                    {lockSeconds > 0 && (
+                      <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
+                        Terlalu banyak percobaan gagal. Silakan tunggu {lockSeconds} detik sebelum mencoba lagi.
+                      </p>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={loading || lockSeconds > 0}
+                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F172A] dark:bg-[#0284C7] hover:opacity-95 disabled:opacity-60 text-white text-sm font-semibold transition-opacity cursor-pointer"
+                    >
+                      <Lock className="w-4 h-4" />
+                      <span>{loading ? 'Sedang Memeriksa...' : 'Masuk ke Workspace'}</span>
+                    </button>
+                  </form>
+
                   <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-center">
                     <button
                       type="button"
-                      onClick={() => setShowEmailForm(true)}
-                      className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-[#0284C7] dark:hover:text-sky-400 cursor-pointer"
+                      onClick={() => switchMode('register')}
+                      className="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-[#0284C7] dark:hover:text-sky-400 cursor-pointer"
                     >
-                      Opsi lain: Masuk dengan Email &amp; Kata Sandi
+                      Belum punya akun?{' '}
+                      <span className="font-semibold text-[#0284C7] dark:text-sky-400 underline underline-offset-4">
+                        Daftar &amp; Ajukan Akses Staf
+                      </span>
                     </button>
                   </div>
-                ) : (
-                  <>
-                    <div className="relative flex items-center py-0.5">
-                      <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
-                      <span className="shrink mx-3 text-xs text-slate-400">
-                        atau masuk dengan Email &amp; Sandi
-                      </span>
-                      <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
-                    </div>
-
-                <form onSubmit={handleEmailSubmit} className="space-y-4">
-                  <div>
-                    <label
-                      htmlFor="admin-email"
-                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
-                    >
-                      Alamat Email Sekolah
-                    </label>
-                    <input
-                      id="admin-email"
-                      type="email"
-                      required
-                      autoComplete="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="contoh: humas@sekolah.sch.id"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-[#0F172A] dark:text-white focus:outline-none focus:border-[#0284C7]"
-                    />
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label
-                        htmlFor="admin-password"
-                        className="text-xs font-semibold text-slate-700 dark:text-slate-300"
-                      >
-                        Kata Sandi
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => switchMode('reset')}
-                        className="text-xs font-medium text-[#0284C7] dark:text-sky-400 hover:underline cursor-pointer"
-                      >
-                        Lupa kata sandi?
-                      </button>
-                    </div>
-                    <div className="relative">
-                      <input
-                        id="admin-password"
-                        type={showPassword ? 'text' : 'password'}
-                        required
-                        autoComplete="current-password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Masukkan kata sandi dari Admin"
-                        className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-[#0F172A] dark:text-white focus:outline-none focus:border-[#0284C7]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((prev) => !prev)}
-                        aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-                      >
-                        {showPassword ? (
-                          <EyeOff className="w-4 h-4" />
-                        ) : (
-                          <Eye className="w-4 h-4" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={rememberEmail}
-                      onChange={(e) => setRememberEmail(e.target.checked)}
-                      className="rounded border-slate-300 text-[#0284C7] focus:ring-[#0284C7]"
-                    />
-                    <span>Ingat alamat email saya di perangkat ini</span>
-                  </label>
-
-                  {lockSeconds > 0 && (
-                    <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
-                      Terlalu banyak percobaan gagal. Silakan tunggu {lockSeconds} detik sebelum mencoba lagi.
-                    </p>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={loading || lockSeconds > 0}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F172A] dark:bg-[#0284C7] hover:opacity-95 disabled:opacity-60 text-white text-sm font-semibold transition-opacity cursor-pointer"
-                  >
-                    <Lock className="w-4 h-4" />
-                    <span>{loading ? 'Sedang Memeriksa...' : 'Masuk ke Workspace'}</span>
-                  </button>
-                </form>
-
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-center">
-                      <button
-                        type="button"
-                        onClick={() => switchMode('register')}
-                        className="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-[#0284C7] dark:hover:text-sky-400 cursor-pointer"
-                      >
-                        Belum punya akun?{' '}
-                        <span className="font-semibold text-[#0284C7] dark:text-sky-400 underline underline-offset-4">
-                          Daftar &amp; Ajukan Akses Staf
-                        </span>
-                      </button>
-                    </div>
-                  </>
-                )}
               </>
             )}
 
