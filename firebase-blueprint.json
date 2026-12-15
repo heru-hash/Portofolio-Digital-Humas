@@ -1,0 +1,229 @@
+{
+  "entities": {
+    "MouPartner": {
+      "title": "MouPartner",
+      "description": "Official Memorandum of Understanding (MoU) partnership record with Google Drive document references.",
+      "type": "object",
+      "properties": {
+        "partnerName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "category": {
+          "type": "string",
+          "enum": ["DUDI / Perusahaan", "Instansi Pemerintah", "Perguruan Tinggi", "Komunitas"]
+        },
+        "mouNumber": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "scope": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "startDate": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "endDate": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["Aktif", "Segera Berakhir", "Berakhir"] },
+        "logoDriveId": { "type": "string", "maxLength": 128 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "pdfDriveId": { "type": "string", "maxLength": 128 },
+        "pdfPreviewUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": [
+        "partnerName", "category", "mouNumber", "scope",
+        "startDate", "endDate", "status", "logoDriveId",
+        "logoUrl", "pdfDriveId", "pdfPreviewUrl",
+        "createdAt", "updatedAt", "createdBy"
+      ]
+    },
+    "ActivityGallery": {
+      "title": "ActivityGallery",
+      "description": "Photographic documentation of school partnership activities stored in Google Drive.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "category": {
+          "type": "string",
+          "enum": ["Penandatanganan MoU", "Kunjungan Industri", "Expo & Karier", "Pengabdian Masyarakat", "Lainnya"]
+        },
+        "eventDate": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "location": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "images": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": [
+        "title", "category", "eventDate", "location",
+        "description", "images", "createdAt", "updatedAt", "createdBy"
+      ]
+    },
+    "PublicationProof": {
+      "title": "PublicationProof",
+      "description": "Transparent media coverage proof with external article link and Drive-archived screenshot.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "mediaName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "publishedDate": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "articleUrl": { "type": "string", "format": "uri", "minLength": 8, "maxLength": 500, "pattern": "^https?://.+" },
+        "screenshotDriveId": { "type": "string", "maxLength": 128 },
+        "screenshotUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": [
+        "title", "mediaName", "publishedDate", "articleUrl",
+        "screenshotDriveId", "screenshotUrl", "createdAt", "updatedAt", "createdBy"
+      ]
+    },
+    "PartnershipInquiry": {
+      "title": "PartnershipInquiry",
+      "description": "Incoming collaboration proposal submitted by prospective external partners.",
+      "type": "object",
+      "properties": {
+        "organizationName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "picName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 150, "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$" },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "collaborationType": {
+          "type": "string",
+          "enum": ["Prakerin / Magang Siswa", "Guru Tamu & Kurikulum", "Beasiswa & Rekrutmen", "Riset & Pengabdian", "Sponsor Kegiatan"]
+        },
+        "message": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["Baru", "Ditinjau", "Ditindaklanjuti", "Selesai"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "organizationName", "picName", "email", "phone",
+        "collaborationType", "message", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "CustomRole": {
+      "title": "CustomRole",
+      "description": "Custom RBAC role definition created by Admin Sekolah with granular module permissions.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 250 },
+        "permissions": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "permissions", "isActive", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Role assignment record for Admin Sekolah ('admin'), Staf HUMAS ('humas'), or custom role slug keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 150 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "role": { "type": "string", "minLength": 2, "maxLength": 50, "pattern": "^[a-z0-9_\\-]+$" },
+        "isActive": { "type": "boolean" },
+        "assignedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "role", "isActive", "assignedBy", "createdAt", "updatedAt"]
+    },
+    "RoleInvite": {
+      "title": "RoleInvite",
+      "description": "Pre-authorized email role invitation created by Admin Sekolah.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 150 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "role": { "type": "string", "minLength": 2, "maxLength": 50, "pattern": "^[a-z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "role", "createdBy", "createdAt"]
+    },
+    "RoleRequest": {
+      "title": "RoleRequest",
+      "description": "Access request submitted by a verified signed-in school staff member awaiting Admin role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 150 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "requestedNote": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "status": { "type": "string", "enum": ["Menunggu", "Disetujui", "Ditolak"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "requestedNote", "status", "createdAt", "updatedAt"]
+    },
+    "AdminCredential": {
+      "title": "AdminCredential",
+      "description": "Admin-only viewable initial password record for provisioned school staff accounts.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 150 },
+        "initialPassword": { "type": "string", "minLength": 6, "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "initialPassword", "updatedBy", "updatedAt"]
+    },
+    "SecurityLog": {
+      "title": "SecurityLog",
+      "description": "Immutable security audit log recording staff logins and role/user changes.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "format": "email", "minLength": 5, "maxLength": 150 },
+        "action": {
+          "type": "string",
+          "enum": ["LOGIN_SUCCESS", "ROLE_CREATED", "ROLE_UPDATED", "ROLE_DELETED", "USER_CREATED", "USER_UPDATED", "USER_REMOVED", "INVITE_CREATED", "INVITE_REVOKED", "REQUEST_APPROVED", "REQUEST_REJECTED"]
+        },
+        "target": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "action", "target", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/mou_partners/{partnerId}": {
+      "schema": { "$ref": "#/entities/MouPartner" },
+      "description": "Publicly readable MoU repository; writable by active staff with 'mou' permission."
+    },
+    "/activity_gallery/{galleryId}": {
+      "schema": { "$ref": "#/entities/ActivityGallery" },
+      "description": "Publicly readable activity gallery; writable by active staff with 'galeri' permission."
+    },
+    "/publication_proofs/{proofId}": {
+      "schema": { "$ref": "#/entities/PublicationProof" },
+      "description": "Publicly readable publication proofs; writable by active staff with 'publikasi' permission."
+    },
+    "/partnership_inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/PartnershipInquiry" },
+      "description": "Publicly submittable inquiry inbox; readable/updatable by active staff with 'inbox' permission."
+    },
+    "/roles/{roleId}": {
+      "schema": { "$ref": "#/entities/CustomRole" },
+      "description": "Custom role definitions managed by Admin Sekolah."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "RBAC directory keyed by UID. Only Admin Sekolah or role-admin can assign/update/revoke roles."
+    },
+    "/admin_credentials/{credUid}": {
+      "schema": { "$ref": "#/entities/AdminCredential" },
+      "description": "Admin-only initial password reference for school staff accounts."
+    },
+    "/role_invites/{inviteEmail}": {
+      "schema": { "$ref": "#/entities/RoleInvite" },
+      "description": "Pre-authorized email invitations created by Admin Sekolah."
+    },
+    "/role_requests/{requestUid}": {
+      "schema": { "$ref": "#/entities/RoleRequest" },
+      "description": "Pending HUMAS access requests awaiting approval by Admin Sekolah."
+    },
+    "/security_logs/{logId}": {
+      "schema": { "$ref": "#/entities/SecurityLog" },
+      "description": "Immutable security audit logs readable only by Admin Sekolah."
+    }
+  }
+}

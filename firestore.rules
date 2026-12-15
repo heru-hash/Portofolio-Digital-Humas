@@ -1,0 +1,552 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoleSlug(slug) {
+      return slug is string && slug.size() >= 2 && slug.size() <= 50 && slug.matches('^[a-z0-9_\\-]+$');
+    }
+
+    function isValidEmailDocId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 150 && id.matches('^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true &&
+        ('email' in request.auth.token) && request.auth.token.email is string;
+    }
+
+    function isPrimaryAdmin() {
+      return isVerifiedUser() && request.auth.token.email.lower() == 'heru@smanike-gresik.sch.id';
+    }
+
+    function hasRoleDoc() {
+      return exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function getRoleDoc() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data;
+    }
+
+    function isFullAdmin() {
+      return isPrimaryAdmin() || (
+        isSignedIn() &&
+        hasRoleDoc() &&
+        getRoleDoc().isActive == true &&
+        getRoleDoc().role == 'admin'
+      );
+    }
+
+    function hasRolePermission(perm) {
+      return isPrimaryAdmin() || (
+        isSignedIn() &&
+        hasRoleDoc() &&
+        getRoleDoc().isActive == true &&
+        (
+          getRoleDoc().role == 'admin' ||
+          (getRoleDoc().role == 'humas' && perm in ['mou', 'galeri', 'publikasi', 'inbox']) ||
+          (
+            exists(/databases/$(database)/documents/roles/$(getRoleDoc().role)) &&
+            get(/databases/$(database)/documents/roles/$(getRoleDoc().role)).data.isActive == true &&
+            perm in get(/databases/$(database)/documents/roles/$(getRoleDoc().role)).data.permissions
+          )
+        )
+      );
+    }
+
+    function isRoleAdmin() {
+      return isFullAdmin() || hasRolePermission('roles');
+    }
+
+    function isAnyAuthorizedStaff() {
+      return isPrimaryAdmin() || (
+        isSignedIn() &&
+        hasRoleDoc() &&
+        getRoleDoc().isActive == true &&
+        (
+          getRoleDoc().role in ['admin', 'humas'] ||
+          (
+            exists(/databases/$(database)/documents/roles/$(getRoleDoc().role)) &&
+            get(/databases/$(database)/documents/roles/$(getRoleDoc().role)).data.isActive == true
+          )
+        )
+      );
+    }
+
+    function roleExistsOrBuiltin(roleSlug) {
+      return (roleSlug in ['admin', 'humas']) ||
+        exists(/databases/$(database)/documents/roles/$(roleSlug));
+    }
+
+    function isValidDateString(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidHttpUrl(val) {
+      return val is string && val.size() >= 8 && val.size() <= 500 && val.matches('^https?://.+');
+    }
+
+    function isValidOptionalUrl(val) {
+      return val is string && val.size() <= 500 && (val == '' || val.matches('^https?://.+'));
+    }
+
+    function isValidEmail(val) {
+      return val is string && val.size() >= 5 && val.size() <= 150 && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidMouPartner(data) {
+      return data.keys().hasAll([
+          'partnerName', 'category', 'mouNumber', 'scope',
+          'startDate', 'endDate', 'status', 'logoDriveId',
+          'logoUrl', 'pdfDriveId', 'pdfPreviewUrl',
+          'createdAt', 'updatedAt', 'createdBy'
+        ]) &&
+        data.keys().hasOnly([
+          'partnerName', 'category', 'mouNumber', 'scope',
+          'startDate', 'endDate', 'status', 'logoDriveId',
+          'logoUrl', 'pdfDriveId', 'pdfPreviewUrl',
+          'createdAt', 'updatedAt', 'createdBy'
+        ]) &&
+        data.partnerName is string && data.partnerName.size() >= 2 && data.partnerName.size() <= 150 &&
+        data.category in ['DUDI / Perusahaan', 'Instansi Pemerintah', 'Perguruan Tinggi', 'Komunitas'] &&
+        data.mouNumber is string && data.mouNumber.size() >= 2 && data.mouNumber.size() <= 80 &&
+        data.scope is string && data.scope.size() >= 5 && data.scope.size() <= 600 &&
+        isValidDateString(data.startDate) &&
+        isValidDateString(data.endDate) &&
+        data.status in ['Aktif', 'Segera Berakhir', 'Berakhir'] &&
+        data.logoDriveId is string && data.logoDriveId.size() <= 128 &&
+        isValidOptionalUrl(data.logoUrl) &&
+        data.pdfDriveId is string && data.pdfDriveId.size() <= 128 &&
+        isValidOptionalUrl(data.pdfPreviewUrl) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128;
+    }
+
+    function isValidActivityGallery(data) {
+      return data.keys().hasAll([
+          'title', 'category', 'eventDate', 'location',
+          'description', 'images', 'createdAt', 'updatedAt', 'createdBy'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'category', 'eventDate', 'location',
+          'description', 'images', 'createdAt', 'updatedAt', 'createdBy'
+        ]) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 160 &&
+        data.category in ['Penandatanganan MoU', 'Kunjungan Industri', 'Expo & Karier', 'Pengabdian Masyarakat', 'Lainnya'] &&
+        isValidDateString(data.eventDate) &&
+        data.location is string && data.location.size() >= 2 && data.location.size() <= 120 &&
+        data.description is string && data.description.size() >= 5 && data.description.size() <= 1000 &&
+        data.images is list && data.images.size() >= 1 && data.images.size() <= 10 &&
+        data.images[0] is map &&
+        data.images[0].keys().hasAll(['driveId', 'url']) &&
+        data.images[0].keys().hasOnly(['driveId', 'url']) &&
+        data.images[0].driveId is string && data.images[0].driveId.size() <= 128 &&
+        isValidHttpUrl(data.images[0].url) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128;
+    }
+
+    function isValidPublicationProof(data) {
+      return data.keys().hasAll([
+          'title', 'mediaName', 'publishedDate', 'articleUrl',
+          'screenshotDriveId', 'screenshotUrl', 'createdAt', 'updatedAt', 'createdBy'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'mediaName', 'publishedDate', 'articleUrl',
+          'screenshotDriveId', 'screenshotUrl', 'createdAt', 'updatedAt', 'createdBy'
+        ]) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 180 &&
+        data.mediaName is string && data.mediaName.size() >= 2 && data.mediaName.size() <= 100 &&
+        isValidDateString(data.publishedDate) &&
+        isValidHttpUrl(data.articleUrl) &&
+        data.screenshotDriveId is string && data.screenshotDriveId.size() <= 128 &&
+        isValidOptionalUrl(data.screenshotUrl) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128;
+    }
+
+    function isValidPartnershipInquiry(data) {
+      return data.keys().hasAll([
+          'organizationName', 'picName', 'email', 'phone',
+          'collaborationType', 'message', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'organizationName', 'picName', 'email', 'phone',
+          'collaborationType', 'message', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.organizationName is string && data.organizationName.size() >= 2 && data.organizationName.size() <= 150 &&
+        data.picName is string && data.picName.size() >= 2 && data.picName.size() <= 120 &&
+        isValidEmail(data.email) &&
+        data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 30 &&
+        data.collaborationType in [
+          'Prakerin / Magang Siswa',
+          'Guru Tamu & Kurikulum',
+          'Beasiswa & Rekrutmen',
+          'Riset & Pengabdian',
+          'Sponsor Kegiatan'
+        ] &&
+        data.message is string && data.message.size() >= 10 && data.message.size() <= 2000 &&
+        data.status in ['Baru', 'Ditinjau', 'Ditindaklanjuti', 'Selesai'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomRole(data) {
+      return data.keys().hasAll(['name', 'description', 'permissions', 'isActive', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'description', 'permissions', 'isActive', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.description is string && data.description.size() >= 2 && data.description.size() <= 250 &&
+        data.permissions is list &&
+        data.permissions.size() >= 1 &&
+        data.permissions.size() <= 6 &&
+        data.permissions[0] is string &&
+        data.permissions.hasOnly(['mou', 'galeri', 'publikasi', 'inbox', 'roles', 'integrasi']) &&
+        data.isActive is bool &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'name', 'role', 'isActive', 'assignedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'name', 'role', 'isActive', 'assignedBy', 'createdAt', 'updatedAt']) &&
+        isValidEmail(data.email) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        isValidRoleSlug(data.role) &&
+        data.isActive is bool &&
+        data.assignedBy is string && data.assignedBy.size() >= 1 && data.assignedBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRoleInvite(data) {
+      return data.keys().hasAll(['email', 'name', 'role', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'name', 'role', 'createdBy', 'createdAt']) &&
+        isValidEmail(data.email) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        isValidRoleSlug(data.role) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRoleRequest(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'requestedNote', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'name', 'requestedNote', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isValidEmail(data.email) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.requestedNote is string && data.requestedNote.size() >= 2 && data.requestedNote.size() <= 300 &&
+        data.status in ['Menunggu', 'Disetujui', 'Ditolak'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminCredential(data) {
+      return data.keys().hasAll(['email', 'initialPassword', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'initialPassword', 'updatedBy', 'updatedAt']) &&
+        isValidEmail(data.email) &&
+        data.initialPassword is string && data.initialPassword.size() >= 6 && data.initialPassword.size() <= 128 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSecurityLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorEmail', 'action', 'target', 'detail', 'createdAt']) &&
+        data.keys().hasOnly(['actorUid', 'actorEmail', 'action', 'target', 'detail', 'createdAt']) &&
+        isValidId(data.actorUid) &&
+        isValidEmail(data.actorEmail) &&
+        data.action in [
+          'LOGIN_SUCCESS', 'ROLE_CREATED', 'ROLE_UPDATED', 'ROLE_DELETED',
+          'USER_CREATED', 'USER_UPDATED', 'USER_REMOVED',
+          'INVITE_CREATED', 'INVITE_REVOKED', 'REQUEST_APPROVED', 'REQUEST_REJECTED'
+        ] &&
+        data.target is string && data.target.size() >= 1 && data.target.size() <= 160 &&
+        data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 300 &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // 1. MoU Partners (Public Read, Staff with 'mou' permission Write)
+    match /mou_partners/{partnerId} {
+      allow get: if isValidId(partnerId);
+      allow list: if true;
+      allow create: if hasRolePermission('mou') &&
+        isValidId(partnerId) &&
+        isValidMouPartner(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if hasRolePermission('mou') &&
+        isValidId(partnerId) &&
+        isValidMouPartner(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'partnerName', 'category', 'mouNumber', 'scope',
+          'startDate', 'endDate', 'status', 'logoDriveId',
+          'logoUrl', 'pdfDriveId', 'pdfPreviewUrl', 'updatedAt'
+        ]);
+      allow delete: if hasRolePermission('mou') && isValidId(partnerId);
+    }
+
+    // 2. Activity Gallery (Public Read, Staff with 'galeri' permission Write)
+    match /activity_gallery/{galleryId} {
+      allow get: if isValidId(galleryId);
+      allow list: if true;
+      allow create: if hasRolePermission('galeri') &&
+        isValidId(galleryId) &&
+        isValidActivityGallery(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if hasRolePermission('galeri') &&
+        isValidId(galleryId) &&
+        isValidActivityGallery(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'eventDate', 'location',
+          'description', 'images', 'updatedAt'
+        ]);
+      allow delete: if hasRolePermission('galeri') && isValidId(galleryId);
+    }
+
+    // 3. Publication Proofs (Public Read, Staff with 'publikasi' permission Write)
+    match /publication_proofs/{proofId} {
+      allow get: if isValidId(proofId);
+      allow list: if true;
+      allow create: if hasRolePermission('publikasi') &&
+        isValidId(proofId) &&
+        isValidPublicationProof(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if hasRolePermission('publikasi') &&
+        isValidId(proofId) &&
+        isValidPublicationProof(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'mediaName', 'publishedDate', 'articleUrl',
+          'screenshotDriveId', 'screenshotUrl', 'updatedAt'
+        ]);
+      allow delete: if hasRolePermission('publikasi') && isValidId(proofId);
+    }
+
+    // 4. Partnership Inquiries (Public Submit Only, PII Protected Staff with 'inbox' permission)
+    match /partnership_inquiries/{inquiryId} {
+      allow get: if hasRolePermission('inbox') && isValidId(inquiryId);
+      allow list: if hasRolePermission('inbox');
+      allow create: if isValidId(inquiryId) &&
+        isValidPartnershipInquiry(incoming()) &&
+        incoming().status == 'Baru' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if hasRolePermission('inbox') &&
+        isValidId(inquiryId) &&
+        isValidPartnershipInquiry(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if hasRolePermission('inbox') && isValidId(inquiryId);
+    }
+
+    // 4b. Custom Roles Directory (Created & Managed by Admin Sekolah / Role Admin)
+    match /roles/{roleId} {
+      allow get: if isValidRoleSlug(roleId) && (
+        isRoleAdmin() ||
+        (isSignedIn() && hasRoleDoc() && getRoleDoc().role == roleId)
+      );
+      allow list: if isRoleAdmin();
+      allow create: if isRoleAdmin() &&
+        isValidRoleSlug(roleId) &&
+        !(roleId in ['admin', 'humas']) &&
+        isValidCustomRole(incoming()) &&
+        (isFullAdmin() || !('roles' in incoming().permissions || 'integrasi' in incoming().permissions)) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isRoleAdmin() &&
+        isValidRoleSlug(roleId) &&
+        !(roleId in ['admin', 'humas']) &&
+        isValidCustomRole(incoming()) &&
+        (isFullAdmin() || !('roles' in incoming().permissions || 'integrasi' in incoming().permissions)) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'permissions', 'isActive', 'updatedAt']);
+      allow delete: if isRoleAdmin() &&
+        isValidRoleSlug(roleId) &&
+        !(roleId in ['admin', 'humas']);
+    }
+
+    // 5. Role Assignments Directory (Managed by Admin Sekolah / Role Admin)
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && ((isSignedIn() && request.auth.uid == adminUid) || isRoleAdmin());
+      allow list: if isRoleAdmin();
+      allow create: if isValidId(adminUid) &&
+        isValidAdminUser(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isRoleAdmin() &&
+            incoming().assignedBy == request.auth.uid &&
+            roleExistsOrBuiltin(incoming().role) &&
+            (incoming().role != 'admin' || isFullAdmin())
+          ) ||
+          (
+            isVerifiedUser() &&
+            request.auth.uid == adminUid &&
+            incoming().email == request.auth.token.email.lower() &&
+            incoming().isActive == true &&
+            exists(/databases/$(database)/documents/role_invites/$(request.auth.token.email.lower())) &&
+            incoming().role == get(/databases/$(database)/documents/role_invites/$(request.auth.token.email.lower())).data.role &&
+            incoming().assignedBy == get(/databases/$(database)/documents/role_invites/$(request.auth.token.email.lower())).data.createdBy
+          )
+        );
+      allow update: if isRoleAdmin() &&
+        isValidId(adminUid) &&
+        isValidAdminUser(incoming()) &&
+        roleExistsOrBuiltin(incoming().role) &&
+        (incoming().role != 'admin' || isFullAdmin()) &&
+        (existing().role != 'admin' || isFullAdmin()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().email == existing().email &&
+        incoming().updatedAt == request.time &&
+        !(existing().email == 'heru@smanike-gresik.sch.id' && (incoming().role != 'admin' || incoming().isActive != true)) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'isActive', 'assignedBy', 'updatedAt']);
+      allow delete: if isRoleAdmin() &&
+        isValidId(adminUid) &&
+        adminUid != request.auth.uid &&
+        (existing().role != 'admin' || isFullAdmin()) &&
+        existing().email != 'heru@smanike-gresik.sch.id';
+    }
+
+    // 5b. Admin-Only Credential Reference (Strictly Admin Sekolah / Role Admin)
+    match /admin_credentials/{credUid} {
+      allow get: if isRoleAdmin() && isValidId(credUid);
+      allow list: if isRoleAdmin();
+      allow create: if isRoleAdmin() &&
+        isValidId(credUid) &&
+        isValidAdminCredential(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isRoleAdmin() &&
+        isValidId(credUid) &&
+        isValidAdminCredential(incoming()) &&
+        incoming().email == existing().email &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['initialPassword', 'updatedBy', 'updatedAt']);
+      allow delete: if isRoleAdmin() && isValidId(credUid);
+    }
+
+    // 6. Role Invites by Verified Email (Created & Managed by Admin Sekolah / Role Admin)
+    match /role_invites/{inviteEmail} {
+      allow get: if isValidEmailDocId(inviteEmail) && (
+        (isVerifiedUser() && request.auth.token.email.lower() == inviteEmail) ||
+        isRoleAdmin()
+      );
+      allow list: if isRoleAdmin();
+      allow create: if isRoleAdmin() &&
+        isValidEmailDocId(inviteEmail) &&
+        isValidRoleInvite(incoming()) &&
+        roleExistsOrBuiltin(incoming().role) &&
+        (incoming().role != 'admin' || isFullAdmin()) &&
+        incoming().email == inviteEmail &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isRoleAdmin() &&
+        isValidEmailDocId(inviteEmail) &&
+        isValidRoleInvite(incoming()) &&
+        roleExistsOrBuiltin(incoming().role) &&
+        (incoming().role != 'admin' || isFullAdmin()) &&
+        incoming().email == existing().email &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role']);
+      allow delete: if isValidEmailDocId(inviteEmail) && (
+        isRoleAdmin() ||
+        (isVerifiedUser() && request.auth.token.email.lower() == inviteEmail)
+      );
+    }
+
+    // 7. Role Access Requests (Submitted by Verified Signed-In Users, Approved/Rejected by Admin)
+    match /role_requests/{requestUid} {
+      allow get: if isValidId(requestUid) && (
+        (isVerifiedUser() && request.auth.uid == requestUid) ||
+        isRoleAdmin()
+      );
+      allow list: if isRoleAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(requestUid) &&
+        request.auth.uid == requestUid &&
+        isValidRoleRequest(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().email == request.auth.token.email.lower() &&
+        incoming().status == 'Menunggu' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isRoleAdmin() &&
+        isValidId(requestUid) &&
+        isValidRoleRequest(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(requestUid) && (
+        isRoleAdmin() ||
+        (isVerifiedUser() && request.auth.uid == requestUid)
+      );
+    }
+
+    // 8. Immutable Security Audit Logs (Append-only by Active Staff, Read-only by Role Admin)
+    match /security_logs/{logId} {
+      allow get: if isRoleAdmin() && isValidId(logId);
+      allow list: if isRoleAdmin();
+      allow create: if isAnyAuthorizedStaff() &&
+        isValidId(logId) &&
+        isValidSecurityLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}
