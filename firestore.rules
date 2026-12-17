@@ -458,23 +458,23 @@ service cloud.firestore {
         existing().email != 'heru@smanike-gresik.sch.id';
     }
 
-    // 5b. Admin-Only Credential Reference (Strictly Admin Sekolah / Role Admin)
+    // 5b. Admin-Only Credential Reference (Strictly Full Admin Sekolah)
     match /admin_credentials/{credUid} {
-      allow get: if isRoleAdmin() && isValidId(credUid);
-      allow list: if isRoleAdmin();
-      allow create: if isRoleAdmin() &&
+      allow get: if isFullAdmin() && isValidId(credUid);
+      allow list: if isFullAdmin();
+      allow create: if isFullAdmin() &&
         isValidId(credUid) &&
         isValidAdminCredential(incoming()) &&
         incoming().updatedBy == request.auth.uid &&
         incoming().updatedAt == request.time;
-      allow update: if isRoleAdmin() &&
+      allow update: if isFullAdmin() &&
         isValidId(credUid) &&
         isValidAdminCredential(incoming()) &&
         incoming().email == existing().email &&
         incoming().updatedBy == request.auth.uid &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly(['initialPassword', 'updatedBy', 'updatedAt']);
-      allow delete: if isRoleAdmin() && isValidId(credUid);
+      allow delete: if isFullAdmin() && isValidId(credUid);
     }
 
     // 6. Role Invites by Verified Email (Created & Managed by Admin Sekolah / Role Admin)

@@ -16,6 +16,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -236,6 +237,7 @@ interface HumasContextValue {
     updates: { name: string; role: StaffRole; isActive: boolean }
   ) => Promise<void>;
   updateStaffCredential: (uid: string, email: string, initialPassword: string) => Promise<void>;
+  clearStaffCredential: (uid: string) => Promise<void>;
   removeStaffAccount: (uid: string) => Promise<void>;
   revokeRoleInvite: (email: string) => Promise<void>;
   approveRoleRequest: (request: RoleRequest, role: StaffRole) => Promise<void>;
@@ -701,52 +703,55 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return staffRole;
   }, [staffRole, availableRoles, activeCustomRole]);
 
-  // Public real-time listeners
-  useEffect(() => {
-    const qMou = query(collection(db, 'mou_partners'), orderBy('createdAt', 'desc'), limit(50));
-    const unsubMou = onSnapshot(
-      qMou,
-      (snap) => {
-        setLiveMou(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MouPartner, 'id'>) })));
-        setLoadedFlags((prev) => ({ ...prev, mou: true }));
-      },
-      () => setLoadedFlags((prev) => ({ ...prev, mou: true }))
-    );
+  // Public bounded one-time reads (Free Tier friendly: avoids 3 idle real-time listeners for public visitors)
+  const refreshPublicData = useCallback(async (scope: 'all' | 'mou' | 'gallery' | 'pubs' = 'all') => {
+    const tasks: Promise<void>[] = [];
 
-    const qGal = query(collection(db, 'activity_gallery'), orderBy('eventDate', 'desc'), limit(50));
-    const unsubGal = onSnapshot(
-      qGal,
-      (snap) => {
-        setLiveGallery(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ActivityGallery, 'id'>) }))
-        );
-        setLoadedFlags((prev) => ({ ...prev, gallery: true }));
-      },
-      () => setLoadedFlags((prev) => ({ ...prev, gallery: true }))
-    );
+    if (scope === 'all' || scope === 'mou') {
+      tasks.push(
+        getDocs(query(collection(db, 'mou_partners'), orderBy('createdAt', 'desc'), limit(50)))
+          .then((snap) => {
+            setLiveMou(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MouPartner, 'id'>) })));
+          })
+          .catch(() => {})
+          .finally(() => setLoadedFlags((prev) => ({ ...prev, mou: true })))
+      );
+    }
 
-    const qPub = query(
-      collection(db, 'publication_proofs'),
-      orderBy('publishedDate', 'desc'),
-      limit(50)
-    );
-    const unsubPub = onSnapshot(
-      qPub,
-      (snap) => {
-        setLivePublications(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PublicationProof, 'id'>) }))
-        );
-        setLoadedFlags((prev) => ({ ...prev, pubs: true }));
-      },
-      () => setLoadedFlags((prev) => ({ ...prev, pubs: true }))
-    );
+    if (scope === 'all' || scope === 'gallery') {
+      tasks.push(
+        getDocs(query(collection(db, 'activity_gallery'), orderBy('eventDate', 'desc'), limit(50)))
+          .then((snap) => {
+            setLiveGallery(
+              snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ActivityGallery, 'id'>) }))
+            );
+          })
+          .catch(() => {})
+          .finally(() => setLoadedFlags((prev) => ({ ...prev, gallery: true })))
+      );
+    }
 
-    return () => {
-      unsubMou();
-      unsubGal();
-      unsubPub();
-    };
+    if (scope === 'all' || scope === 'pubs') {
+      tasks.push(
+        getDocs(
+          query(collection(db, 'publication_proofs'), orderBy('publishedDate', 'desc'), limit(50))
+        )
+          .then((snap) => {
+            setLivePublications(
+              snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PublicationProof, 'id'>) }))
+            );
+          })
+          .catch(() => {})
+          .finally(() => setLoadedFlags((prev) => ({ ...prev, pubs: true })))
+      );
+    }
+
+    await Promise.all(tasks);
   }, []);
+
+  useEffect(() => {
+    void refreshPublicData('all');
+  }, [refreshPublicData]);
 
   // Staff-only real-time listener for partnership inquiries (requires 'inbox' permission)
   const canReadInbox = isAuthorizedStaff && hasPermission('inbox');
@@ -775,7 +780,59 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return unsubInq;
   }, [authReady, canReadInbox]);
 
-  // Admin / Role-Manager listeners for Pengaturan Role, Credentials & Security Logs
+  // Admin directory one-time bounded loader (Free Tier friendly + refreshes after admin mutations)
+  const refreshAdminData = useCallback(async () => {
+    if (!authReady || !isAdmin) return;
+
+    const tasks: Promise<void>[] = [
+      getDocs(query(collection(db, 'roles'), limit(50)))
+        .then((snap) => {
+          setCustomRoles(
+            snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CustomRole, 'id'>) }))
+          );
+        })
+        .catch((error) => handleFirestoreError(error, OperationType.LIST, 'roles')),
+      getDocs(query(collection(db, 'admins'), limit(50)))
+        .then((snap) => {
+          setStaffAccounts(
+            snap.docs.map((d) => ({ uid: d.id, ...(d.data() as Omit<StaffAccount, 'uid'>) }))
+          );
+        })
+        .catch((error) => handleFirestoreError(error, OperationType.LIST, 'admins')),
+      getDocs(query(collection(db, 'role_invites'), limit(50)))
+        .then((snap) => {
+          setRoleInvites(snap.docs.map((d) => d.data() as RoleInvite));
+        })
+        .catch((error) => handleFirestoreError(error, OperationType.LIST, 'role_invites')),
+      getDocs(query(collection(db, 'security_logs'), orderBy('createdAt', 'desc'), limit(40)))
+        .then((snap) => {
+          setSecurityLogs(
+            snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SecurityLog, 'id'>) }))
+          );
+        })
+        .catch((error) => handleFirestoreError(error, OperationType.LIST, 'security_logs')),
+    ];
+
+    if (isFullAdmin) {
+      tasks.push(
+        getDocs(query(collection(db, 'admin_credentials'), limit(50)))
+          .then((snap) => {
+            const map: Record<string, AdminCredential> = {};
+            snap.docs.forEach((d) => {
+              map[d.id] = { uid: d.id, ...(d.data() as Omit<AdminCredential, 'uid'>) };
+            });
+            setAdminCredentials(map);
+          })
+          .catch((error) => handleFirestoreError(error, OperationType.LIST, 'admin_credentials'))
+      );
+    } else {
+      setAdminCredentials({});
+    }
+
+    await Promise.all(tasks);
+  }, [authReady, isAdmin, isFullAdmin]);
+
+  // Admin / Role-Manager listeners (live sync reserved for incoming role_requests)
   useEffect(() => {
     if (!authReady || !isAdmin) {
       setCustomRoles([]);
@@ -787,45 +844,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
 
-    const unsubRoles = onSnapshot(
-      query(collection(db, 'roles'), limit(50)),
-      (snap) => {
-        setCustomRoles(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CustomRole, 'id'>) }))
-        );
-      },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'roles')
-    );
-
-    const unsubStaff = onSnapshot(
-      query(collection(db, 'admins'), limit(50)),
-      (snap) => {
-        setStaffAccounts(
-          snap.docs.map((d) => ({ uid: d.id, ...(d.data() as Omit<StaffAccount, 'uid'>) }))
-        );
-      },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'admins')
-    );
-
-    const unsubCreds = onSnapshot(
-      query(collection(db, 'admin_credentials'), limit(50)),
-      (snap) => {
-        const map: Record<string, AdminCredential> = {};
-        snap.docs.forEach((d) => {
-          map[d.id] = { uid: d.id, ...(d.data() as Omit<AdminCredential, 'uid'>) };
-        });
-        setAdminCredentials(map);
-      },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'admin_credentials')
-    );
-
-    const unsubInvites = onSnapshot(
-      query(collection(db, 'role_invites'), limit(50)),
-      (snap) => {
-        setRoleInvites(snap.docs.map((d) => d.data() as RoleInvite));
-      },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'role_invites')
-    );
+    void refreshAdminData();
 
     const unsubRequests = onSnapshot(
       query(collection(db, 'role_requests'), orderBy('createdAt', 'desc'), limit(50)),
@@ -835,25 +854,10 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       (error) => handleFirestoreError(error, OperationType.LIST, 'role_requests')
     );
 
-    const unsubLogs = onSnapshot(
-      query(collection(db, 'security_logs'), orderBy('createdAt', 'desc'), limit(40)),
-      (snap) => {
-        setSecurityLogs(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SecurityLog, 'id'>) }))
-        );
-      },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'security_logs')
-    );
-
     return () => {
-      unsubRoles();
-      unsubStaff();
-      unsubCreds();
-      unsubInvites();
       unsubRequests();
-      unsubLogs();
     };
-  }, [authReady, isAdmin]);
+  }, [authReady, isAdmin, refreshAdminData]);
 
   // Auth actions
   const loginWithEmail = async (email: string, password: string): Promise<boolean> => {
@@ -1013,6 +1017,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           updatedAt: serverTimestamp(),
         });
       }
+      await refreshPublicData('mou');
     } catch (error) {
       handleFirestoreError(
         error,
@@ -1034,6 +1039,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         deleteDriveFile(partner.pdfDriveId),
         deleteDriveFile(partner.logoDriveId),
       ]);
+      await refreshPublicData('mou');
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `mou_partners/${partner.id}`);
     }
@@ -1057,6 +1063,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      await refreshPublicData('gallery');
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, 'activity_gallery');
     }
@@ -1071,6 +1078,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       await deleteDoc(doc(db, 'activity_gallery', item.id));
       await Promise.all(item.images.map((img) => deleteDriveFile(img.driveId)));
+      await refreshPublicData('gallery');
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `activity_gallery/${item.id}`);
     }
@@ -1094,6 +1102,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      await refreshPublicData('pubs');
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, 'publication_proofs');
     }
@@ -1110,6 +1119,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       await deleteDoc(doc(db, 'publication_proofs', item.id));
       await deleteDriveFile(item.screenshotDriveId);
+      await refreshPublicData('pubs');
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `publication_proofs/${item.id}`);
     }
@@ -1230,6 +1240,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           `Role baru dibuat dengan izin: ${uniquePerms.join(', ')}`
         );
       }
+      await refreshAdminData();
     } catch (error) {
       if (error instanceof Error && error.message.includes('Kode role')) {
         throw error;
@@ -1261,6 +1272,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       await deleteDoc(doc(db, 'roles', roleId));
       await recordSecurityLog('ROLE_DELETED', roleId, 'Role kustom dihapus oleh Admin.');
+      await refreshAdminData();
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `roles/${roleId}`);
     }
@@ -1320,18 +1332,21 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      batch.set(doc(db, 'admin_credentials', newUid), {
-        email: cleanEmail,
-        initialPassword: password.slice(0, 128),
-        updatedBy: auth.currentUser.uid,
-        updatedAt: serverTimestamp(),
-      });
+      if (isFullAdmin) {
+        batch.set(doc(db, 'admin_credentials', newUid), {
+          email: cleanEmail,
+          initialPassword: password.slice(0, 128),
+          updatedBy: auth.currentUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
       await batch.commit();
       await recordSecurityLog(
         'USER_CREATED',
         cleanEmail,
         `Akun baru dibuat dengan role "${role}".`
       );
+      await refreshAdminData();
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `admins/${newUid}`);
     }
@@ -1358,6 +1373,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         cleanEmail,
         `Undangan email dibuat untuk role "${role}".`
       );
+      await refreshAdminData();
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `role_invites/${cleanEmail}`);
     }
@@ -1389,7 +1405,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      if (initialPassword && initialPassword.trim().length >= 6) {
+      if (isFullAdmin && initialPassword && initialPassword.trim().length >= 6) {
         batch.set(doc(db, 'admin_credentials', cleanUid), {
           email: cleanEmail,
           initialPassword: initialPassword.trim().slice(0, 128),
@@ -1403,6 +1419,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         cleanEmail,
         `Role "${role}" ditetapkan langsung ke UID ${cleanUid}.`
       );
+      await refreshAdminData();
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `admins/${cleanUid}`);
     }
@@ -1431,6 +1448,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updates.name.trim(),
         `Role diubah ke "${updates.role}", status: ${updates.isActive ? 'Aktif' : 'Nonaktif'}.`
       );
+      await refreshAdminData();
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `admins/${uid}`);
     }
@@ -1441,21 +1459,44 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     email: string,
     initialPassword: string
   ) => {
-    if (!auth.currentUser || !isAdmin) {
-      throw new Error('Hanya Admin Sekolah yang berhak menyimpan catatan sandi.');
+    if (!auth.currentUser || !isFullAdmin) {
+      throw new Error('Hanya Admin Utama / Full Admin yang berhak melihat atau mengubah catatan sandi.');
     }
     if (initialPassword.trim().length < 6) {
       throw new Error('Sandi minimal 6 karakter.');
     }
+    const credRef = doc(db, 'admin_credentials', uid);
     try {
-      await setDoc(doc(db, 'admin_credentials', uid), {
-        email: email.trim().toLowerCase(),
-        initialPassword: initialPassword.trim().slice(0, 128),
-        updatedBy: auth.currentUser.uid,
-        updatedAt: serverTimestamp(),
-      });
+      const existingSnap = await getDoc(credRef);
+      if (existingSnap.exists()) {
+        await updateDoc(credRef, {
+          initialPassword: initialPassword.trim().slice(0, 128),
+          updatedBy: auth.currentUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(credRef, {
+          email: email.trim().toLowerCase(),
+          initialPassword: initialPassword.trim().slice(0, 128),
+          updatedBy: auth.currentUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await refreshAdminData();
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `admin_credentials/${uid}`);
+    }
+  };
+
+  const clearStaffCredential = async (uid: string) => {
+    if (!auth.currentUser || !isFullAdmin) {
+      throw new Error('Hanya Admin Utama / Full Admin yang berhak menghapus catatan sandi.');
+    }
+    try {
+      await deleteDoc(doc(db, 'admin_credentials', uid));
+      await refreshAdminData();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `admin_credentials/${uid}`);
     }
   };
 
@@ -1470,13 +1511,16 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       const batch = writeBatch(db);
       batch.delete(doc(db, 'admins', uid));
-      batch.delete(doc(db, 'admin_credentials', uid));
+      if (isFullAdmin) {
+        batch.delete(doc(db, 'admin_credentials', uid));
+      }
       await batch.commit();
       await recordSecurityLog(
         'USER_REMOVED',
         targetAcc?.email || uid,
         'Akses staf dicabut dan akun dihapus dari direktori.'
       );
+      await refreshAdminData();
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `admins/${uid}`);
     }
@@ -1488,6 +1532,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       await deleteDoc(doc(db, 'role_invites', cleanEmail));
       await recordSecurityLog('INVITE_REVOKED', cleanEmail, 'Undangan email dibatalkan.');
+      await refreshAdminData();
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `role_invites/${cleanEmail}`);
     }
@@ -1521,6 +1566,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         req.email,
         `Pengajuan akses disetujui dengan role "${role}".`
       );
+      await refreshAdminData();
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `approve_role/${req.uid}`);
     }
@@ -1539,6 +1585,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         reqTarget?.email || uid,
         'Pengajuan akses ditolak oleh Admin.'
       );
+      await refreshAdminData();
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `role_requests/${uid}`);
     }
@@ -1619,6 +1666,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (count > 0) {
       try {
         await batch.commit();
+        await refreshPublicData('all');
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, 'batch_seed');
       }
@@ -1723,6 +1771,7 @@ export const HumasProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         assignStaffByUid,
         updateStaffAccount,
         updateStaffCredential,
+        clearStaffCredential,
         removeStaffAccount,
         revokeRoleInvite,
         approveRoleRequest,

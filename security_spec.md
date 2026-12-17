@@ -5,7 +5,7 @@
 2. **PII Isolation (`partnership_inquiries`)**: Public visitors can submit new partnership inquiries (`create`) ONLY with `status == 'Baru'` and server-enforced `createdAt == request.time`. Because inquiries contain `email` and `phone` PII, `get`, `list`, `update`, and `delete` are strictly restricted to active staff with `'inbox'` permission.
 3. **Custom Role Governance (`/roles/{roleId}`)**: System roles `'admin'` and `'humas'` cannot be overwritten or deleted. Custom roles require `isRoleAdmin()`, validate permission allowlists (`['mou', 'galeri', 'publikasi', 'inbox', 'roles', 'integrasi']`), and prevent non-full-admins from granting `'roles'` or `'integrasi'` privileges (anti-escalation).
 4. **Immutable Audit Trail (`security_logs`)**: Staff logins and admin role/user actions are recorded append-only (`create` only by active staff with `actorUid == request.auth.uid` and `createdAt == request.time`; `update` and `delete` forbidden; `read` restricted to `isRoleAdmin()`).
-5. **Verified Primary Identity**: `isPrimaryAdmin()` mandates `request.auth != null && request.auth.token.email_verified == true` and verified primary admin email `heru@smanike-gresik.sch.id`.
+5. **Verified Primary Identity & Credential Isolation**: `isPrimaryAdmin()` mandates `request.auth != null && request.auth.token.email_verified == true` and verified primary admin email `heru@smanike-gresik.sch.id`. Staff initial credentials (`admin_credentials`) are strictly isolated to `isFullAdmin()` only (never readable by partial custom roles, HUMAS staff, or public callers).
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Unauthenticated MoU Create**: Anonymous/public client tries to insert into `mou_partners` -> `PERMISSION_DENIED`.

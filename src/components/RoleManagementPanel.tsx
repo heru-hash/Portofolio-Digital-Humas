@@ -98,6 +98,7 @@ export const RoleManagementPanel: React.FC = () => {
     assignStaffByUid,
     updateStaffAccount,
     updateStaffCredential,
+    clearStaffCredential,
     requestPasswordReset,
     removeStaffAccount,
     revokeRoleInvite,
@@ -137,8 +138,9 @@ export const RoleManagementPanel: React.FC = () => {
   // Selected approval role per request UID
   const [approvalRoleMap, setApprovalRoleMap] = useState<Record<string, StaffRole>>({});
 
-  // Per-row password visibility & copy feedback
+  // Per-row & global password visibility & copy feedback
   const [visiblePasswords, setVisiblePasswords] = useState<Record<string, boolean>>({});
+  const [showAllPasswords, setShowAllPasswords] = useState(false);
   const [copiedUid, setCopiedUid] = useState<string | null>(null);
 
   // Dedicated "Lihat & Kelola Sandi" Modal
@@ -347,7 +349,7 @@ export const RoleManagementPanel: React.FC = () => {
         role: editRole,
         isActive: editActive,
       });
-      if (editPassword.trim().length >= 6) {
+      if (isFullAdmin && editPassword.trim().length >= 6) {
         await updateStaffCredential(
           editingAccount.uid,
           editingAccount.email,
@@ -359,6 +361,21 @@ export const RoleManagementPanel: React.FC = () => {
       setEditMsg(err instanceof Error ? err.message : 'Gagal memperbarui data pengguna.');
     } finally {
       setEditSaving(false);
+    }
+  };
+
+  const handleClearPasswordFromModal = async () => {
+    if (!passwordModalAccount) return;
+    setModalSavingPass(true);
+    setModalPassMsg('');
+    try {
+      await clearStaffCredential(passwordModalAccount.uid);
+      setModalNewPassword('');
+      setModalPassMsg('Catatan sandi awal berhasil dihapus dari database.');
+    } catch (err) {
+      setModalPassMsg(err instanceof Error ? err.message : 'Gagal menghapus catatan sandi.');
+    } finally {
+      setModalSavingPass(false);
     }
   };
 
@@ -1126,7 +1143,27 @@ export const RoleManagementPanel: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {isFullAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllPasswords((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold text-[#0284C7] dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/30 cursor-pointer"
+                  >
+                    {showAllPasswords ? (
+                      <>
+                        <EyeOff className="w-3.5 h-3.5" />
+                        <span>Sembunyikan Semua Sandi</span>
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Perlihatkan Semua Sandi</span>
+                      </>
+                    )}
+                  </button>
+                )}
+
                 <select
                   value={roleFilter}
                   aria-label="Filter daftar user berdasarkan role"
@@ -1147,17 +1184,21 @@ export const RoleManagementPanel: React.FC = () => {
               <thead className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
                 <tr>
                   <th className="px-5 py-3.5 font-semibold">Nama &amp; Email</th>
-                  <th className="px-5 py-3.5 font-semibold">Sandi Awal (Admin)</th>
+                  {isFullAdmin && (
+                    <th className="px-5 py-3.5 font-semibold">Sandi Awal (Admin)</th>
+                  )}
                   <th className="px-5 py-3.5 font-semibold">Role</th>
                   <th className="px-5 py-3.5 font-semibold">Status</th>
-                  <th className="px-5 py-3.5 font-semibold text-right">Aksi (Lihat Sandi · Edit · Hapus)</th>
+                  <th className="px-5 py-3.5 font-semibold text-right">
+                    {isFullAdmin ? 'Aksi (Lihat Sandi · Edit · Hapus)' : 'Aksi (Edit · Hapus)'}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {filteredStaffAccounts.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={5}
+                      colSpan={isFullAdmin ? 5 : 4}
                       className="px-5 py-8 text-center text-xs text-slate-500 dark:text-slate-400"
                     >
                       Belum ada pengguna pada filter role ini.
@@ -1170,7 +1211,7 @@ export const RoleManagementPanel: React.FC = () => {
                     const protectedAccount =
                       isRootAdmin || isSelf || (acc.role === 'admin' && !isFullAdmin);
                     const cred = adminCredentials[acc.uid];
-                    const isShown = Boolean(visiblePasswords[acc.uid]);
+                    const isShown = showAllPasswords || Boolean(visiblePasswords[acc.uid]);
 
                     return (
                       <tr key={acc.uid} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
@@ -1183,48 +1224,50 @@ export const RoleManagementPanel: React.FC = () => {
                           </p>
                         </td>
 
-                        <td className="px-5 py-4">
-                          {cred?.initialPassword ? (
-                            <div className="flex items-center gap-2">
-                              <code className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 text-xs font-mono text-[#0F172A] dark:text-slate-100">
-                                {isShown ? cred.initialPassword : '••••••••'}
-                              </code>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setVisiblePasswords((prev) => ({
-                                    ...prev,
-                                    [acc.uid]: !prev[acc.uid],
-                                  }))
-                                }
-                                aria-label={isShown ? 'Sembunyikan sandi' : 'Lihat sandi'}
-                                className="p-1 rounded text-slate-500 hover:text-[#0284C7] cursor-pointer"
-                              >
-                                {isShown ? (
-                                  <EyeOff className="w-3.5 h-3.5" />
-                                ) : (
-                                  <Eye className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleCopyCredentials(acc, cred.initialPassword)}
-                                aria-label={`Salin kredensial ${acc.email}`}
-                                className="p-1 rounded text-slate-500 hover:text-[#0284C7] cursor-pointer"
-                              >
-                                {copiedUid === acc.uid ? (
-                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                ) : (
-                                  <Copy className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                            </div>
-                          ) : (
-                            <span className="text-xs text-slate-400">
-                              Login Google / belum dicatat
-                            </span>
-                          )}
-                        </td>
+                        {isFullAdmin && (
+                          <td className="px-5 py-4">
+                            {cred?.initialPassword ? (
+                              <div className="flex items-center gap-2">
+                                <code className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 text-xs font-mono text-[#0F172A] dark:text-slate-100">
+                                  {isShown ? cred.initialPassword : '••••••••'}
+                                </code>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setVisiblePasswords((prev) => ({
+                                      ...prev,
+                                      [acc.uid]: !prev[acc.uid],
+                                    }))
+                                  }
+                                  aria-label={isShown ? 'Sembunyikan sandi' : 'Lihat sandi'}
+                                  className="p-1 rounded text-slate-500 hover:text-[#0284C7] cursor-pointer"
+                                >
+                                  {isShown ? (
+                                    <EyeOff className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <Eye className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyCredentials(acc, cred.initialPassword)}
+                                  aria-label={`Salin kredensial ${acc.email}`}
+                                  className="p-1 rounded text-slate-500 hover:text-[#0284C7] cursor-pointer"
+                                >
+                                  {copiedUid === acc.uid ? (
+                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-slate-400">
+                                Login Google / belum dicatat
+                              </span>
+                            )}
+                          </td>
+                        )}
 
                         <td className="px-5 py-4">
                           <select
@@ -1288,15 +1331,17 @@ export const RoleManagementPanel: React.FC = () => {
 
                         <td className="px-5 py-4 text-right">
                           <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openPasswordModal(acc)}
-                              aria-label={`Lihat sandi ${acc.email}`}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#0284C7] dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/30 cursor-pointer"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              <span>Lihat Sandi</span>
-                            </button>
+                            {isFullAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => openPasswordModal(acc)}
+                                aria-label={`Lihat sandi ${acc.email}`}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#0284C7] dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/30 cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Lihat Sandi</span>
+                              </button>
+                            )}
 
                             {protectedAccount ? (
                               <span className="inline-flex items-center gap-1 px-2 py-1.5 text-xs text-slate-400">
@@ -1611,16 +1656,30 @@ export const RoleManagementPanel: React.FC = () => {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleSendResetForUser(passwordModalAccount.email, setModalPassMsg)
-                  }
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0284C7] hover:underline cursor-pointer"
-                >
-                  <KeyRound className="w-3.5 h-3.5" />
-                  <span>Kirim Email Reset Sandi</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleSendResetForUser(passwordModalAccount.email, setModalPassMsg)
+                    }
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0284C7] hover:underline cursor-pointer"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>Kirim Email Reset Sandi</span>
+                  </button>
+
+                  {adminCredentials[passwordModalAccount.uid]?.initialPassword && (
+                    <button
+                      type="button"
+                      disabled={modalSavingPass}
+                      onClick={handleClearPasswordFromModal}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline cursor-pointer disabled:opacity-60"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Hapus Catatan</span>
+                    </button>
+                  )}
+                </div>
 
                 <button
                   type="submit"
@@ -1720,28 +1779,30 @@ export const RoleManagementPanel: React.FC = () => {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold mb-1">
-                  Catatan Sandi Awal (Terlihat Admin)
-                </label>
-                <input
-                  type="text"
-                  minLength={6}
-                  maxLength={128}
-                  value={editPassword}
-                  onChange={(e) => setEditPassword(e.target.value)}
-                  placeholder="Isi min. 6 karakter untuk mencatat sandi"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleSendResetForUser(editingAccount.email, setEditMsg)}
-                  className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0284C7] hover:underline cursor-pointer"
-                >
-                  <KeyRound className="w-3.5 h-3.5" />
-                  <span>Kirim Email Reset Sandi Resmi ke Staf</span>
-                </button>
-              </div>
+              {isFullAdmin && (
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Catatan Sandi Awal (Terlihat Admin)
+                  </label>
+                  <input
+                    type="text"
+                    minLength={6}
+                    maxLength={128}
+                    value={editPassword}
+                    onChange={(e) => setEditPassword(e.target.value)}
+                    placeholder="Isi min. 6 karakter untuk mencatat sandi"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleSendResetForUser(editingAccount.email, setEditMsg)}
+                    className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0284C7] hover:underline cursor-pointer"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>Kirim Email Reset Sandi Resmi ke Staf</span>
+                  </button>
+                </div>
+              )}
 
               {editMsg && (
                 <p className="text-xs font-medium text-[#0284C7] dark:text-sky-400">{editMsg}</p>

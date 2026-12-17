@@ -619,10 +619,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                 <button
                   type="button"
                   disabled={loggingOut || loading}
-                  onClick={async () => {
-                    await handleLogout();
-                    await handleGoogleLogin();
-                  }}
+                  onClick={handleGoogleLogin}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#0F172A] dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-60"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-[#0284C7]" />
